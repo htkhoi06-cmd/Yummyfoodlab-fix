@@ -20,14 +20,16 @@
                 #0c4a6e 95%,
                 #06283d 100%
             );
-            height: 100vh;
+            min-height: 100vh;
             margin: 0;
+            padding: 12px 0;
             display: flex;
             flex-direction: column;
             align-items: center;
             justify-content: center;
             color: #f0fdf4;
-            overflow: hidden;
+            overflow-x: hidden;
+            overflow-y: auto;
             position: relative;
         }
 
@@ -47,7 +49,7 @@
         }
 
         .sunray-container {
-            position: absolute;
+            position: fixed;
             top: 0; left: 0;
             width: 100%; height: 100%;
             pointer-events: none;
@@ -387,7 +389,7 @@
                 <h3 id="resultText" class="text-base font-bold text-white mt-0.5 leading-snug">--</h3>
             </div>
 
-            <button onclick="spinWheel()" class="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-cyan-600 to-emerald-600 font-bold text-sm text-white shadow-lg shadow-cyan-600/30 hover:from-cyan-500 hover:to-emerald-500 active:scale-[0.98] transition-all mb-3">
+            <button id="spinBtn" onclick="spinWheel()" class="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-cyan-600 to-emerald-600 font-bold text-sm text-white shadow-lg shadow-cyan-600/30 hover:from-cyan-500 hover:to-emerald-500 active:scale-[0.98] transition-all mb-3 disabled:opacity-60 disabled:cursor-not-allowed">
                 🎲 Quay Chọn Món Ngay
             </button>
 
@@ -537,14 +539,17 @@
             const arc = (2 * Math.PI) / total;
             ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-            let startAngle = 0;
+            // Start at 12 o'clock (-PI/2) so slice 0 aligns with the top .wheel-pointer
+            let startAngle = -Math.PI / 2;
             for (let i = 0; i < total; i++) {
                 const endAngle = startAngle + arc;
                 ctx.beginPath();
                 ctx.arc(300, 300, 290, startAngle, endAngle);
                 ctx.lineTo(300, 300);
 
-                if (i % 2 === 0) {
+                if (total % 2 === 1 && i === total - 1) {
+                    ctx.fillStyle = bluePastelColors[1];
+                } else if (i % 2 === 0) {
                     ctx.fillStyle = greenPastelColors[(i / 2) % greenPastelColors.length];
                 } else {
                     ctx.fillStyle = bluePastelColors[Math.floor(i / 2) % bluePastelColors.length];
@@ -600,6 +605,7 @@
                 playSound('add');
                 dishes.push(val);
                 input.value = '';
+                document.getElementById('resultBox').classList.add('hidden');
                 renderDishList();
             }
         }
@@ -612,19 +618,30 @@
             }
             playSound('remove');
             dishes.splice(index, 1);
+            document.getElementById('resultBox').classList.add('hidden');
             renderDishList();
         }
 
         function spinWheel() {
-            if (isSpinning) return;
+            if (isSpinning || dishes.length === 0) return;
             isSpinning = true;
+
+            const spinBtn = document.getElementById('spinBtn');
+            if (spinBtn) spinBtn.disabled = true;
 
             playSound('click');
             const wheel = document.getElementById('wheelCanvas');
             const resultBox = document.getElementById('resultBox');
             const resultText = document.getElementById('resultText');
-            
-            const randomDegree = Math.floor(Math.random() * 360) + 2160;
+
+            const sliceDegree = 360 / dishes.length;
+            let randomDegree = Math.floor(Math.random() * 360) + 2160;
+            const candidateRotation = currentRotation + randomDegree;
+            const candidateNorm = ((360 - (candidateRotation % 360)) % 360 + 360) % 360;
+            const offsetInSlice = candidateNorm % sliceDegree;
+            if (offsetInSlice < 2 || sliceDegree - offsetInSlice < 2) {
+                randomDegree += Math.min(4, sliceDegree / 4);
+            }
             currentRotation += randomDegree;
             
             wheel.style.transform = `rotate(${currentRotation}deg)`;
@@ -646,9 +663,9 @@
             playTick();
 
             setTimeout(() => {
-                const actualDeg = currentRotation % 360;
-                const sliceDegree = 360 / dishes.length;
-                const winningIndex = Math.floor((360 - (actualDeg % 360)) / sliceDegree) % dishes.length;
+                const currentSliceDegree = 360 / dishes.length;
+                const normalizedDeg = ((360 - (currentRotation % 360)) % 360 + 360) % 360;
+                const winningIndex = Math.floor(normalizedDeg / currentSliceDegree) % dishes.length;
                 
                 resultText.innerHTML = dishes[winningIndex];
                 playSound('win');
@@ -660,6 +677,7 @@
                 });
 
                 isSpinning = false;
+                if (spinBtn) spinBtn.disabled = false;
             }, totalDuration);
         }
 
